@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Leiud</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <h1><a href="#/">Leiud</a></h1>
+    <form id="search" role="search" autocomplete="off">
+      <label class="q">
+        <span class="sr">Otsing</span>
+        <input id="q" name="q" type="search" placeholder="Otsi olemit või märkmeid: ip, domeen, Öökull, phishing, 0x1cb4…" autofocus>
+      </label>
+      <fieldset id="types">
+        <legend>Tüüp</legend>
+      </fieldset>
+      <div class="filters">
+        <label>Juhtum <select id="case" name="case"><option value="">kõik</option></select></label>
+        <label>Alates <input id="from" name="from" type="date"></label>
+        <label>Kuni <input id="to" name="to" type="date"></label>
+        <label>Järjestus
+          <select id="sort" name="sort">
+            <option value="">vaikimisi</option>
+            <option value="relevance">asjakohasus</option>
+            <option value="newest">uuemad enne</option>
+            <option value="oldest">vanemad enne</option>
+          </select>
+        </label>
+        <label class="check"><input id="duplicates" name="duplicates" type="checkbox"> näita duplikaate</label>
+        <button type="reset" id="clear">Tühjenda</button>
+      </div>
+    </form>
+  </header>
+
+  <main>
+    <section id="list-view">
+      <p id="status" role="status" aria-live="polite"></p>
+      <ol id="results"></ol>
+      <nav id="pager" aria-label="Lehekülgede vahetus">
+        <button type="button" id="prev">← eelmised</button>
+        <span id="page"></span>
+        <button type="button" id="next">järgmised →</button>
+      </nav>
+    </section>
+
+    <section id="detail-view" hidden>
+      <p><a id="back" href="#/">← tagasi tulemustesse</a></p>
+      <article id="detail"></article>
+    </section>
+  </main>
+</body>
+</html>
