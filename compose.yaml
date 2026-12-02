@@ -1,0 +1,18 @@
+# podman compose up --build   (or: podman-compose up --build)
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: c3-findings
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+    environment:
+      # Optional: require "Authorization: Bearer <token>" on /mcp
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      # Optional: extra browser origins allowed to call /mcp, comma separated
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s

@@ -6,6 +6,7 @@ import { FindingStore } from './store.js';
 import { ParamError, searchOptions } from './params.js';
 import { handleMcpPost } from './mcp.js';
 import { detail, summary } from './views.js';
+import { createRateLimiter } from './ratelimit.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const MAX_BODY = 1_000_000;
@@ -80,6 +81,7 @@ async function serveStatic(res, pathname) {
 export function createApp(store, config = {}) {
   const allowedOrigins = config.allowedOrigins ?? [];
   const mcpToken = config.mcpToken ?? null;
+  const allowMcp = createRateLimiter({ limit: config.mcpRateLimit ?? 120 });
 
   return async function app(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -96,6 +98,13 @@ export function createApp(store, config = {}) {
           });
         }
         if (req.method !== 'POST') return send(res, 405, '', { allow: 'POST' });
+        const rate = allowMcp(req.socket.remoteAddress);
+        if (!rate.allowed) {
+          return send(res, 429, JSON.stringify({ error: 'too many requests' }), {
+            'content-type': 'application/json',
+            'retry-after': String(rate.retryAfterSec),
+          });
+        }
         const out = handleMcpPost(store, req.headers, await readBody(req));
         return send(res, out.status, out.body, out.headers);
       }
@@ -142,6 +151,7 @@ export function configFromEnv(env = process.env) {
     dataPath: env.DATA_PATH ?? fileURLToPath(new URL('../data/findings.json', import.meta.url)),
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     mcpToken: env.MCP_TOKEN || null,
+    mcpRateLimit: Number(env.MCP_RATE_LIMIT ?? 120),
   };
 }
 
@@ -157,7 +167,12 @@ export function start(config = configFromEnv()) {
   });
 }
 
-/* c8 ignore next 3 */
+/* c8 ignore start */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  start();
+  const server = await start();
+  // In a container node is PID 1: stop cleanly on podman stop / Ctrl-C.
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, () => server.close(() => process.exit(0)));
+  }
 }
+/* c8 ignore stop */

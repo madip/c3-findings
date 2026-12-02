@@ -171,3 +171,13 @@ test('an unexpected failure is a 500 without details', async () => {
   assert.deepEqual(await res.json(), { error: 'internal error' });
   s.close();
 });
+
+test('/mcp is rate limited per client', async () => {
+  const s = createServer(createApp(store, { mcpRateLimit: 2 }));
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${s.address().port}/mcp`;
+  const codes = [];
+  for (let i = 0; i < 3; i++) codes.push((await fetch(url, { method: 'POST', headers: mcpHeaders, body: mcpBody })).status);
+  assert.deepEqual(codes, [200, 200, 429]);
+  s.close();
+});

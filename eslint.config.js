@@ -7,5 +7,5 @@ export default [
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node } },
     rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_' }], eqeqeq: ['error', 'always', { null: 'ignore' }], 'prefer-const': 'error' },
   },
-  { files: ['public/**'], languageOptions: { globals: { ...globals.browser } } },
+  { files: ['public/**', 'e2e/**'], languageOptions: { globals: { ...globals.browser, ...globals.node } } },
 ];
