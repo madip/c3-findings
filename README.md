@@ -13,6 +13,8 @@ kasutajanimi, pseudonüüm, krüptorahakott) otsimiseks ja sirvimiseks:
 Käitusajal ei ole ühtegi välist sõltuvust: kasutusel on Node.js-i sisseehitatud
 HTTP-server ja sisseehitatud SQLite (`node:sqlite`).
 
+![Otsing „phishing“: leitakse ka eestikeelsed märkmed, vasted on esile tõstetud](docs/screenshots/search.png)
+
 ## Käivitamine
 
 ### Podmaniga
@@ -49,6 +51,7 @@ npm ci
 npm start                 # http://127.0.0.1:8080
 npm run check             # eslint + testid + katvuse põrand (read 90%, harud 80%)
 npm run test:e2e          # brauseritestid Playwrightiga (vajab Chromiumit: npx playwright install chromium)
+npm run screenshots       # uuendab README pildid kausta docs/screenshots/
 ```
 
 ## Kasutamine
@@ -62,6 +65,43 @@ järjestuse valik ja lüliti „näita duplikaate“. Kogu olek on URL-is, nii e
 tagasi-nupp töötab ja otsingut saab jagada. Detailvaates on allika link,
 algväärtused failist, andmekvaliteedi märkused ja seotud kirjed: sama kirje
 koopiad, sama id-ga kirjed ning sama olem teistes juhtumites.
+
+#### Kujundus
+
+Kujundus järgib Politsei- ja Piirivalveameti veebilehe (politsei.ee) visuaalset keelt:
+rahulik, palju tühja ruumi ja selge hierarhia. Värvid on võetud politsei.ee
+stiilifailist. Ameti logo ega sümboolikat ei kasutata, sest see on näidisrakendus,
+mitte ameti toode. Päises on ainult tekst „C3 · Leiud“ ja silt „Demo“.
+
+| roll | väärtus |
+|---|---|
+| põhisinine (lingid, fookus, aktiivsed filtrid) | `#0071ce` |
+| tume (päis, pealkirjad) | `#101820` |
+| taust / kaardid / ääris | `#f5efed` / `#ffffff` / `#d6d1d0` |
+| vaste esiletõst, „duplikaat“ ja „Demo“ silt | `#ffb511` |
+| andmeviga (punane) / normaliseerimine (kollane) | `#b3141a` `#fdecec` / `#6b4a00` `#fff4d6` |
+| tüübimärgid | IP `#12a3b4`, domeen `#0071ce`, e-post `#a8273e`, kasutajanimi `#008533`, alias `#734098`, rahakott `#ff680a` |
+
+- Ühe CSS-failiga, ilma raamistiku ja veebifontideta, CSP-sõbralik (`script-src 'self'`,
+  `style-src 'self'`, ei inline-stiile ega `data:` URI-sid).
+- Mobiilist lähtuv, üks murdepunkt 760 px juures. Telefonis on filtrid kokku volditud ja
+  puutealad vähemalt 44 px.
+- Tume režiim `prefers-color-scheme` järgi. Kontrastid vastavad WCAG AA-le ja
+  klaviatuurifookus on nähtav.
+- Olemid (IP, rahakott, e-post) on püsilaiusega kirjas ja murduvad, nii et pikk hex ei
+  aja paigutust laiali.
+- Laadimise, tühja tulemuse ja vea olekud on eraldi kujundatud.
+
+Kujundus tehti Claude Designiga. Väljundiks oli valmis HTML ja CSS, mis ühendati
+olemasoleva JavaScriptiga ilma element-ID-sid muutmata.
+
+| detailvaade | telefon |
+|---|---|
+| ![Detailvaade: ohtlik allikas on tekstina, andmekvaliteedi märge punasena, sama olem teistes juhtumites](docs/screenshots/detail.png) | ![Mobiilivaade: filtrid kokku volditud](docs/screenshots/mobile.png) |
+
+| tume režiim | tühi tulemus |
+|---|---|
+| ![Tume režiim, IP-fragmendi otsing](docs/screenshots/dark.png) | ![Tühja tulemuse olek](docs/screenshots/empty.png) |
 
 ### HTTP API
 
@@ -275,7 +315,7 @@ funktsioonid ≥ 90%). Praegu on kate ~99% ridadest.
 | `test/store.test.js` | otsing, sõnastik, järjestus, filtrid; ka päris andmestiku laadimine |
 | `test/mcp.test.js` | MCP transpordi ja protokolli reeglid |
 | `test/server.test.js` | HTTP API, staatilised failid, Origin, token, päringulimiit |
-| `e2e/ui.e2e.js` | Playwright päris brauseris: esiletõst, filter URL-is, XSS-i andmed jäävad tekstiks, detailvaade, lehitsemine ja tagasi-nupp |
+| `e2e/ui.e2e.js` | Playwright päris brauseris: esiletõst (ka see, et lühike termin ei süttiks rahakoti hex-i sees), filter URL-is, XSS-i andmed jäävad tekstiks, detailvaade koos kvaliteedimärkide ja seotud kirjetega, tühi olek, otsingu tühjendusnupp, lehitsemine ja tagasi-nupp |
 
 ## Mida teeksin järgmisena
 

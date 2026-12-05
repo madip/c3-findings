@@ -13,7 +13,8 @@
     "test": "node --disable-warning=ExperimentalWarning --test",
     "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90 --test-coverage-exclude='test/**'",
     "check": "npm run lint && npm run test:coverage",
-    "test:e2e": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 e2e/*.e2e.js"
+    "test:e2e": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 e2e/*.e2e.js",
+    "screenshots": "node --disable-warning=ExperimentalWarning e2e/screenshots.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
