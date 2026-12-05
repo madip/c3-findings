@@ -57,6 +57,13 @@ test('highlight returns safe segments on the original text', () => {
   assert.deepEqual(highlight('aaaa', ['aa', 'aaa']), [{ text: 'aaaa', match: true }]);
 });
 
+test('short terms are highlighted at word starts only, like the search matches them', () => {
+  const marked = (text, needles) => highlight(text, needles).filter((s) => s.match).map((s) => s.text);
+  assert.deepEqual(marked('0x92c2dc resolved to known C2 range', ['c2']), ['C2']);
+  assert.deepEqual(marked('c2 at start', ['c2']), ['c2']);
+  assert.deepEqual(marked('IP-aadress: ip', ['ip']), ['IP', 'ip']);
+});
+
 test('glossary expands both ways and on inflected forms', () => {
   assert.ok(expandTerm('phishing').includes('ongitsus'));
   assert.ok(expandTerm('ongitsuskampaanias').includes('phishing'));

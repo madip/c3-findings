@@ -21,15 +21,16 @@ export function summary(f) {
 export function detail(store, f) {
   const identity = entityKey(f.type, f.entity);
   const others = store.findings.filter((o) => o !== f);
+  const ref = (o) => ({ key: o.key, entity: o.entity, type: o.type, caseIds: o.caseIds, observedAt: o.observedAt });
   return {
     ...summary(f),
     raw: f.raw,
     related: {
-      duplicates: others.filter((o) => o.duplicateOf === f.key).map((o) => o.key),
-      sameId: f.id ? others.filter((o) => o.id === f.id).map((o) => o.key) : [],
+      duplicates: others.filter((o) => o.duplicateOf === f.key).map(ref),
+      sameId: f.id ? others.filter((o) => o.id === f.id).map(ref) : [],
       sameEntity: others
         .filter((o) => !o.duplicateOf && o.key !== f.duplicateOf && entityKey(o.type, o.entity) === identity)
-        .map((o) => ({ key: o.key, caseIds: o.caseIds, observedAt: o.observedAt })),
+        .map(ref),
     },
   };
 }

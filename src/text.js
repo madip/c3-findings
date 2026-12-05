@@ -38,11 +38,16 @@ export function highlight(text, needles) {
   const folded = fold(text);
   const ranges = [];
   for (const needle of needles.map(fold).filter(Boolean)) {
+    // Mirror the search: terms shorter than 3 characters only match at the
+    // start of a word, so "c2" is not marked inside a wallet address.
+    const wordStartOnly = [...needle].length < 3;
     let from = 0;
     for (;;) {
       const at = folded.indexOf(needle, from);
       if (at === -1) break;
-      ranges.push([at, at + needle.length]);
+      if (!wordStartOnly || at === 0 || !/[\p{L}\p{N}]/u.test(folded[at - 1])) {
+        ranges.push([at, at + needle.length]);
+      }
       from = at + 1;
     }
   }

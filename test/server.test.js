@@ -64,7 +64,8 @@ test('to= a bare date includes that whole day', async () => {
 test('detail has raw values and related records', async () => {
   const r = await get('/api/findings/F-1');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.related.duplicates, ['F-2']);
+  assert.deepEqual(r.body.related.duplicates.map((x) => x.key), ['F-2']);
+  assert.equal(r.body.related.sameEntity[0].entity, 'Öökull');
   assert.deepEqual(r.body.related.sameEntity.map((x) => x.key), ['F-3']);
   const dup = await get('/api/findings/F-2');
   assert.equal(dup.body.duplicateOf, 'F-1');

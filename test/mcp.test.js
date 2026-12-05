@@ -90,7 +90,8 @@ test('get_finding returns every record that shares the id', () => {
   const r = tool('get_finding', { id: 'F-1' });
   const res = r.json.result.structuredContent;
   assert.equal(res.findings.length, 2);
-  assert.deepEqual(res.findings[0].related.sameId, ['F-1~2']);
+  assert.deepEqual(res.findings[0].related.sameId.map((x) => x.key), ['F-1~2']);
+  assert.equal(res.findings[0].related.sameId[0].type, 'ip');
   assert.equal(validate(TOOLS[1].outputSchema, res), null);
   const miss = tool('get_finding', { id: 'F-404' });
   assert.equal(miss.json.result.isError, true);
