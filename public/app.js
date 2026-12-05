@@ -4,36 +4,48 @@
 
 const PAGE_SIZE = 25;
 const TYPE_LABELS = {
-  ip: 'IP-aadress',
+  ip: 'IP',
   domain: 'domeen',
   email: 'e-post',
   handle: 'kasutajanimi',
-  alias: 'pseudonüüm',
-  wallet: 'krüptorahakott',
+  alias: 'alias',
+  wallet: 'rahakott',
   unknown: 'tundmatu',
 };
-const ISSUE_LABELS = {
-  type_not_canonical: 'tüübi kirjapilt parandatud',
-  type_mismatch: 'deklareeritud tüüp ei vastanud väärtusele',
-  type_unknown: 'tüüp tundmatu',
-  multiple_cases: 'seotud mitme juhtumiga',
-  case_missing: 'juhtum puudub',
-  case_id_invalid: 'juhtumi tunnus vigane',
-  timestamp_epoch: 'aeg oli Unixi ajatemplina',
-  timestamp_no_timezone: 'ajal polnud ajavööndit',
-  timestamp_invalid: 'aeg puudub või vigane',
+
+// Data-quality issues: what the analyst reads, and whether it is a real
+// problem (red) or only a normalisation the tool did (amber).
+const ISSUES = {
+  source_unsafe_scheme: ['allika aadress ohtlik, ei lingita', 'error'],
+  source_invalid: ['allika aadress vigane', 'error'],
+  source_missing: ['allikas puudub', 'error'],
+  timestamp_invalid: ['aeg puudub või vigane', 'error'],
+  case_missing: ['juhtum puudub', 'error'],
+  case_id_invalid: ['juhtumi tunnus vigane', 'error'],
+  id_missing: ['id puudub', 'error'],
+  id_not_unique: ['sama id on mitmel kirjel', 'error'],
+  entity_missing: ['olem puudub', 'error'],
+  record_not_object: ['kirje vigane', 'error'],
+  type_mismatch: ['deklareeritud tüüp ei vastanud väärtusele', 'warn'],
+  type_unknown: ['tüüp tundmatu', 'warn'],
+  type_not_canonical: ['tüübi kirjapilt parandatud', 'warn'],
+  multiple_cases: ['seotud mitme juhtumiga', 'warn'],
+  timestamp_epoch: ['aeg oli Unixi ajatemplina', 'warn'],
+  timestamp_no_timezone: ['ajal polnud ajavööndit', 'warn'],
+  source_scheme_assumed: ['allika aadressil puudus https://', 'warn'],
+  source_tracking_params: ['allikast eemaldati jälgimisparameetrid', 'warn'],
+  entity_whitespace: ['olemi ümber oli tühikuid', 'warn'],
+  notes_missing: ['märkmed puuduvad', 'warn'],
+  duplicate: ['duplikaat', 'warn'],
+};
+// Issues worth a red flag right on the result card.
+const CARD_FLAGS = {
+  source_unsafe_scheme: 'ohtlik allikas',
   source_missing: 'allikas puudub',
-  source_scheme_assumed: 'allika aadressil puudus https://',
-  source_invalid: 'allika aadress vigane',
-  source_unsafe_scheme: 'allika aadress ohtlik (ei lingita)',
-  source_tracking_params: 'allikast eemaldati jälgimisparameetrid',
-  entity_whitespace: 'olemi ümber oli tühikuid',
-  entity_missing: 'olem puudub',
-  notes_missing: 'märkmed puuduvad',
-  id_missing: 'id puudub',
-  id_not_unique: 'sama id on mitmel kirjel',
-  duplicate: 'duplikaat',
-  record_not_object: 'kirje vigane',
+  timestamp_invalid: 'aeg puudub',
+  case_missing: 'juhtum puudub',
+  id_not_unique: 'id ei ole unikaalne',
+  type_mismatch: 'tüüp parandatud',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -57,15 +69,22 @@ function highlighted(segments, fallback) {
   return frag;
 }
 
-function formatTime(iso) {
+function formatTime(iso, { dateOnly = false } = {}) {
   if (!iso) return 'aeg teadmata';
-  const d = new Date(iso);
-  return `${d.toLocaleString('et-EE', { timeZone: 'Europe/Tallinn', dateStyle: 'short', timeStyle: 'medium' })} (Tallinn)`;
+  const opts = dateOnly
+    ? { timeZone: 'Europe/Tallinn', day: '2-digit', month: '2-digit', year: 'numeric' }
+    : { timeZone: 'Europe/Tallinn', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+  const text = new Date(iso).toLocaleString('et-EE', opts);
+  return dateOnly ? text : `${text} (Tallinn)`;
 }
 
 const typeBadge = (type) => el('span', { class: `type type-${type}`, text: TYPE_LABELS[type] ?? type });
+const findingHref = (key) => `#/f/${encodeURIComponent(key)}`;
+const cases = (ids) => (ids.length ? ids.join(', ') : 'juhtumita');
 
 // ---- state in the URL: #/?q=…&type=ip&type=email  or  #/f/F-10327 ----
+
+let lastListHash = '#/';
 
 function readRoute() {
   const hash = location.hash.replace(/^#/, '') || '/';
@@ -89,7 +108,10 @@ function formParams() {
 }
 
 function fillForm(p) {
-  $('q').value = p.get('q') ?? '';
+  // Leave the box alone while it already says the same thing (the user may be
+  // mid-word with a trailing space); otherwise follow the URL (back button, links).
+  const q = p.get('q') ?? '';
+  if ($('q').value.trim() !== q) $('q').value = q;
   const types = p.getAll('type');
   document.querySelectorAll('#types input').forEach((i) => (i.checked = types.includes(i.value)));
   $('case').value = p.get('case') ?? '';
@@ -101,9 +123,10 @@ function fillForm(p) {
 
 function go(params, { replace = false } = {}) {
   const hash = `#/?${params}`;
-  if (replace) history.replaceState(null, '', hash);
-  else location.hash = hash;
-  if (replace) render();
+  if (replace) {
+    history.replaceState(null, '', hash);
+    render();
+  } else location.hash = hash;
 }
 
 // ---- data ----
@@ -121,54 +144,95 @@ async function api(path) {
 // ---- list view ----
 
 function resultItem(r) {
+  const flags = r.issues.filter((i) => CARD_FLAGS[i]).map((i) => el('span', { class: 'flag', text: CARD_FLAGS[i] }));
   return el(
     'li',
     { class: r.duplicateOf ? 'result dup' : 'result' },
-    el(
-      'a',
-      { href: `#/f/${encodeURIComponent(r.key)}`, class: 'entity' },
-      highlighted(r.highlight?.entity, r.entity),
-    ),
-    ' ',
+    el('a', { href: findingHref(r.key), class: 'entity' }, highlighted(r.highlight?.entity, r.entity)),
     typeBadge(r.type),
-    el(
-      'div',
-      { class: 'meta' },
-      `${r.caseIds.join(', ') || 'juhtumita'} · ${formatTime(r.observedAt)} · ${r.sourceHost ?? 'allikas puudub'} · ${r.key}`,
-      r.duplicateOf ? el('span', { class: 'flag', text: ` duplikaat: ${r.duplicateOf}` }) : null,
-    ),
-    el('p', { class: 'notes' }, r.notes ? highlighted(r.highlight?.notes, r.notes) : el('em', { text: 'märkmed puuduvad' })),
+    flags,
+    el('div', {
+      class: 'meta',
+      text: [cases(r.caseIds), formatTime(r.observedAt), r.sourceHost ?? 'allikas puudub', r.key].join(' · ') +
+        (r.duplicateOf ? ` · koopia kirjest ${r.duplicateOf}` : ''),
+    }),
+    el('p', { class: 'notes' }, r.notes ? highlighted(r.highlight?.notes, r.notes) : 'märkmed puuduvad'),
   );
+}
+
+function showState(kind, title, text, retry) {
+  $('results').replaceChildren();
+  $('pager').hidden = true;
+  if (!kind) {
+    $('state').replaceChildren();
+    return;
+  }
+  const box = el(
+    'div',
+    { class: `state state-${kind}`, role: kind === 'error' ? 'alert' : null },
+    el('h2', { text: title }),
+    el('p', { text }),
+  );
+  if (retry) {
+    const btn = el('button', { type: 'button', class: 'btn', text: 'Proovi uuesti' });
+    btn.addEventListener('click', retry);
+    box.append(btn);
+  }
+  $('state').replaceChildren(box);
+}
+
+function showLoading() {
+  $('status').textContent = 'Otsin…';
+  $('status').classList.add('loading');
+  $('state').replaceChildren();
+  $('results').setAttribute('aria-busy', 'true');
+  if ($('results').children.length === 0) {
+    $('results').replaceChildren(...[1, 2, 3].map(() => el('li', { class: 'result skeleton' }, el('span'))));
+  }
 }
 
 async function renderList(params) {
   $('list-view').hidden = false;
   $('detail-view').hidden = true;
+  lastListHash = location.hash || '#/';
   fillForm(params);
   const offset = Number(params.get('offset') ?? 0);
   const query = new URLSearchParams(params);
   query.set('limit', PAGE_SIZE);
-  $('status').textContent = 'Otsin…';
+  showLoading();
   let data;
   try {
     data = await api(`/api/findings?${query}`);
   } catch (e) {
     if (e.name === 'AbortError') return;
-    $('status').textContent = `Viga: ${e.message}`;
-    $('results').replaceChildren();
-    $('pager').hidden = true;
+    $('status').classList.remove('loading');
+    $('results').removeAttribute('aria-busy');
+    $('status').textContent = '';
+    showState('error', 'Leidude laadimine ebaõnnestus', e.message, () => renderList(params));
     return;
   }
+  $('status').classList.remove('loading');
+  $('results').removeAttribute('aria-busy');
+
+  const pages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+  const page = Math.floor(offset / PAGE_SIZE) + 1;
   const expanded = data.terms.flatMap((t) => t.variants);
-  const shown = data.total === 0 ? 0 : `${offset + 1}–${Math.min(offset + PAGE_SIZE, data.total)}`;
-  $('status').textContent =
-    `${data.total} leidu${data.total ? `, näitan ${shown}` : ''}` +
-    (expanded.length ? `. Otsiti ka: ${expanded.join(', ')}` : '');
+  const parts = [`${data.total} leidu`];
+  if (params.get('q')) parts.push(`päring „${params.get('q')}”`);
+  if (data.total > PAGE_SIZE) parts.push(`leht ${page} / ${pages}`);
+  if (expanded.length) parts.push(`otsiti ka: ${expanded.join(', ')}`);
+  $('status').textContent = parts.join(' · ');
+
+  if (data.total === 0) {
+    showState('empty', 'Tulemusi ei leitud', 'Proovi lühemat päringut, eemalda filtreid või lülita sisse „näita duplikaate”.');
+    return;
+  }
+  $('state').replaceChildren();
   $('results').replaceChildren(...data.results.map(resultItem));
   $('pager').hidden = data.total <= PAGE_SIZE;
   $('prev').disabled = offset === 0;
   $('next').disabled = offset + PAGE_SIZE >= data.total;
-  $('page').textContent = `${Math.floor(offset / PAGE_SIZE) + 1} / ${Math.max(1, Math.ceil(data.total / PAGE_SIZE))}`;
+  $('page').textContent = `${page} / ${pages}`;
 }
 
 function page(delta) {
@@ -181,57 +245,80 @@ function page(delta) {
 
 // ---- detail view ----
 
-function row(label, value) {
-  return el('tr', {}, el('th', { scope: 'row', text: label }), el('td', {}, value));
+function row(label, value, { mono = false } = {}) {
+  return el('tr', {}, el('th', { scope: 'row', text: label }), el('td', { class: mono ? 'mono' : null }, value));
 }
 
-const findingLink = (key) => el('a', { href: `#/f/${encodeURIComponent(key)}`, text: key });
+function relatedItem(o, why) {
+  return el(
+    'li',
+    {},
+    el('a', { class: 'entity', href: findingHref(o.key), text: o.entity }),
+    ' ',
+    typeBadge(o.type),
+    ' ',
+    el('span', { class: 'meta', text: `${why} · ${cases(o.caseIds)} · ${formatTime(o.observedAt, { dateOnly: true })} · ${o.key}` }),
+  );
+}
 
 async function renderDetail(key) {
   $('list-view').hidden = true;
   $('detail-view').hidden = false;
+  $('back').setAttribute('href', lastListHash);
   const box = $('detail');
-  box.replaceChildren(el('p', { text: 'Laen…' }));
+  box.replaceChildren(el('p', { id: 'detail-status', class: 'meta', text: 'Laen…' }));
   let f;
   try {
     f = await api(`/api/findings/${encodeURIComponent(key)}`);
   } catch (e) {
-    if (e.name !== 'AbortError') box.replaceChildren(el('p', { text: `Viga: ${e.message}` }));
+    if (e.name === 'AbortError') return;
+    box.replaceChildren(
+      el('div', { class: 'state state-error', role: 'alert' }, el('h2', { text: 'Leidu ei õnnestunud avada' }), el('p', { text: e.message })),
+    );
     return;
   }
+
   const source = f.sourceUrl
     ? el('a', { href: f.sourceUrl, target: '_blank', rel: 'noopener noreferrer', text: f.sourceUrl })
-    : el('span', { class: 'flag', text: `link puudub (algväärtus: ${JSON.stringify(f.raw.sourceUrl ?? null)})` });
-  const list = (items, render) => (items.length ? el('ul', {}, items.map((i) => el('li', {}, render(i)))) : '—');
+    : [
+        el('span', { class: 'mono', text: JSON.stringify(f.raw.sourceUrl ?? null) }),
+        ' ',
+        el('span', { class: 'flag', text: 'link puudub' }),
+      ];
+
+  const related = [
+    ...f.related.duplicates.map((o) => relatedItem(o, 'sama kirje koopia')),
+    ...f.related.sameId.map((o) => relatedItem(o, 'sama id')),
+    ...f.related.sameEntity.map((o) => relatedItem(o, 'sama olem')),
+  ];
+  const issues = f.issues.map((i) => {
+    const [text, level] = ISSUES[i] ?? [i, 'warn'];
+    return el('li', { class: level === 'warn' ? 'issue warn' : 'issue', text });
+  });
 
   box.replaceChildren(
     el('h2', {}, el('span', { class: 'entity', text: f.entity }), ' ', typeBadge(f.type)),
     el(
       'table',
       { class: 'fields' },
-      row('Id', `${f.id ?? '—'}${f.key !== f.id ? ` (võti ${f.key})` : ''}`),
-      row('Juhtum', f.caseIds.length ? f.caseIds.join(', ') : 'puudub'),
-      row('Vaadeldud', formatTime(f.observedAt)),
-      row('Allikas', source),
-      row('Märkmed', f.notes || el('em', { text: 'puuduvad' })),
-      row('Duplikaat', f.duplicateOf ? findingLink(f.duplicateOf) : 'ei'),
-    ),
-    el('h3', { text: 'Seotud' }),
-    el(
-      'table',
-      { class: 'fields' },
-      row('Sama kirje koopiad', list(f.related.duplicates, findingLink)),
-      row('Sama id-ga kirjed', list(f.related.sameId, findingLink)),
-      row(
-        'Sama olem mujal',
-        list(f.related.sameEntity, (o) => [findingLink(o.key), ` ${o.caseIds.join(', ') || 'juhtumita'} · ${formatTime(o.observedAt)}`]),
+      el(
+        'tbody',
+        {},
+        row('Id', `${f.id ?? '—'}${f.key !== f.id ? ` (võti ${f.key})` : ''}`, { mono: true }),
+        row('Juhtum', f.caseIds.length ? f.caseIds.join(', ') : 'puudub'),
+        row('Vaadeldud', formatTime(f.observedAt)),
+        row('Allikas', source),
+        row('Märkmed', f.notes || 'puuduvad'),
+        row('Duplikaat', f.duplicateOf ? el('a', { href: findingHref(f.duplicateOf), text: `jah, koopia kirjest ${f.duplicateOf}` }) : 'ei'),
       ),
     ),
+    el('h3', { text: 'Seotud' }),
+    related.length ? el('ul', { class: 'related' }, related) : el('p', { class: 'meta', text: 'Seotud kirjeid ei ole.' }),
     el('h3', { text: 'Andmekvaliteet' }),
-    list(f.issues, (i) => ISSUE_LABELS[i] ?? i),
+    issues.length ? el('ul', { class: 'quality' }, issues) : el('p', { class: 'meta', text: 'Märkusi ei ole.' }),
     el('details', {}, el('summary', { text: 'Algandmed (nii nagu failis)' }), el('pre', { text: JSON.stringify(f.raw, null, 2) })),
   );
-  document.title = `${f.entity} – Leiud`;
+  document.title = `${f.entity} — C3 · Leiud`;
 }
 
 // ---- wiring ----
@@ -240,22 +327,25 @@ function render() {
   const route = readRoute();
   if (route.view === 'detail') renderDetail(route.key);
   else {
-    document.title = 'Leiud';
+    document.title = 'C3 · Leiud — leidude otsing';
     renderList(route.params);
   }
 }
 
 async function init() {
-  const [facets, cases] = await Promise.all([api('/api/facets'), fetch('/api/cases').then((r) => r.json())]);
+  const [facets, caseList] = await Promise.all([api('/api/facets'), fetch('/api/cases').then((r) => r.json())]);
   for (const [type, count] of Object.entries(facets.types)) {
-    $('types').append(el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'type', value: type }), ` ${TYPE_LABELS[type] ?? type} (${count})`));
+    $('types').append(
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'type', value: type }), ` ${TYPE_LABELS[type] ?? type} ${count}`),
+    );
   }
-  for (const c of cases.cases) {
+  for (const c of caseList.cases) {
     if (c.caseId) $('case').append(el('option', { value: c.caseId, text: `${c.caseId} (${c.findings})` }));
   }
 
   let timer;
-  const onChange = () => {
+  const onChange = (e) => {
+    if (e.target.id === 'filters-toggle') return;
     clearTimeout(timer);
     timer = setTimeout(() => go(formParams(), { replace: true }), 200);
   };
@@ -266,6 +356,11 @@ async function init() {
     go(formParams());
   });
   $('search').addEventListener('reset', () => setTimeout(() => go(new URLSearchParams()), 0));
+  $('q-clear').addEventListener('click', () => {
+    $('q').value = '';
+    $('q').focus();
+    go(formParams(), { replace: true });
+  });
   $('prev').addEventListener('click', () => page(-1));
   $('next').addEventListener('click', () => page(1));
   window.addEventListener('hashchange', render);

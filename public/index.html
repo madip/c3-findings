@@ -1,57 +1,80 @@
 <!doctype html>
 <html lang="et">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
-  <title>Leiud</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" type="module"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>C3 · Leiud — leidude otsing</title>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" type="module"></script>
 </head>
 <body>
-  <header>
-    <h1><a href="#/">Leiud</a></h1>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="#/">C3 · Leiud</a>
+    <span class="subtitle">Leidude otsing</span>
+    <span class="demo-badge">Demo</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="list-view" aria-label="Otsing">
     <form id="search" role="search" autocomplete="off">
-      <label class="q">
-        <span class="sr">Otsing</span>
-        <input id="q" name="q" type="search" placeholder="Otsi olemit või märkmeid: ip, domeen, Öökull, phishing, 0x1cb4…" autofocus>
-      </label>
-      <fieldset id="types">
-        <legend>Tüüp</legend>
-      </fieldset>
+      <div class="search-field">
+        <label class="visually-hidden" for="q">Otsi leide</label>
+        <input id="q" name="q" type="search" placeholder="Otsi olemit või märkmeid: IP, domeen, Öökull, phishing, 0x1cb4…" autofocus>
+        <button type="button" class="q-clear" id="q-clear" aria-label="Tühjenda otsing">×</button>
+      </div>
+
+      <input type="checkbox" id="filters-toggle" class="filters-toggle visually-hidden" form="">
+      <label for="filters-toggle" class="filters-label">Filtrid</label>
+
       <div class="filters">
-        <label>Juhtum <select id="case" name="case"><option value="">kõik</option></select></label>
-        <label>Alates <input id="from" name="from" type="date"></label>
-        <label>Kuni <input id="to" name="to" type="date"></label>
-        <label>Järjestus
-          <select id="sort" name="sort">
-            <option value="">vaikimisi</option>
-            <option value="relevance">asjakohasus</option>
-            <option value="newest">uuemad enne</option>
-            <option value="oldest">vanemad enne</option>
-          </select>
-        </label>
-        <label class="check"><input id="duplicates" name="duplicates" type="checkbox"> näita duplikaate</label>
-        <button type="reset" id="clear">Tühjenda</button>
+        <fieldset id="types">
+          <legend>Tüüp</legend>
+        </fieldset>
+        <div class="filter-row">
+          <label class="field"><span>Juhtum</span>
+            <select id="case" name="case">
+              <option value="">Kõik juhtumid</option>
+            </select>
+          </label>
+          <div class="field"><span>Ajavahemik</span>
+            <div class="range">
+              <input type="date" id="from" name="from" aria-label="Alates">
+              <span aria-hidden="true">–</span>
+              <input type="date" id="to" name="to" aria-label="Kuni">
+            </div>
+          </div>
+          <label class="field"><span>Järjestus</span>
+            <select id="sort" name="sort">
+              <option value="">Vaikimisi</option>
+              <option value="relevance">Asjakohasus</option>
+              <option value="newest">Uuemad enne</option>
+              <option value="oldest">Vanemad enne</option>
+            </select>
+          </label>
+          <label class="switch"><input type="checkbox" id="duplicates" name="duplicates"><span class="switch-track"></span>näita duplikaate</label>
+          <button type="reset" id="clear" class="link-btn">Tühjenda</button>
+        </div>
       </div>
     </form>
-  </header>
 
-  <main>
-    <section id="list-view">
-      <p id="status" role="status" aria-live="polite"></p>
-      <ol id="results"></ol>
-      <nav id="pager" aria-label="Lehekülgede vahetus">
-        <button type="button" id="prev">← eelmised</button>
-        <span id="page"></span>
-        <button type="button" id="next">järgmised →</button>
-      </nav>
-    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="state"></div>
+    <ol id="results"></ol>
 
-    <section id="detail-view" hidden>
-      <p><a id="back" href="#/">← tagasi tulemustesse</a></p>
-      <article id="detail"></article>
-    </section>
-  </main>
+    <nav id="pager" aria-label="Lehed" hidden>
+      <button type="button" id="prev">← eelmised</button>
+      <span id="page"></span>
+      <button type="button" id="next">järgmised →</button>
+    </nav>
+  </section>
+
+  <section id="detail-view" aria-label="Leiu üksikasjad" hidden>
+    <a id="back" href="#/">← Tagasi tulemuste juurde</a>
+    <article id="detail"></article>
+  </section>
+</main>
 </body>
 </html>

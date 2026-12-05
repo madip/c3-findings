@@ -33,7 +33,7 @@ test('search highlights matches without diacritics and across languages', async 
   assert.equal(await page.textContent('#results li:first-child mark'), 'Öökull');
 
   await page.fill('#q', 'phishing');
-  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Otsiti ka'));
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('otsiti ka'));
   assert.match(await page.textContent('#status'), /^124 leidu.*ongitsus/);
   assert.equal(await page.textContent('#results li:first-child mark'), 'phishing');
 
@@ -52,7 +52,7 @@ test('type filter narrows results and is kept in the URL', async () => {
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('178 leidu'));
   assert.match(page.url(), /type=wallet/);
   const types = await page.$$eval('#results .type', (t) => [...new Set(t.map((x) => x.textContent))]);
-  assert.deepEqual(types, ['krüptorahakott']);
+  assert.deepEqual(types, ['rahakott']);
 });
 
 test('markup in the data stays text', async () => {
@@ -85,4 +85,30 @@ test('back link returns to the list and paging works', async () => {
   await page.waitForSelector('#detail h2');
   await page.goBack();
   await page.waitForFunction(() => document.querySelector('#page').textContent.startsWith('2 /'));
+});
+
+test('no results shows the empty state, the clear button resets the search', async () => {
+  await page.goto(`${base}/#/?q=zzzzqqq`);
+  await page.waitForSelector('.state-empty');
+  assert.match(await page.textContent('.state-empty h2'), /Tulemusi ei leitud/);
+  assert.equal(await page.$$eval('#results li', (l) => l.length), 0);
+  await page.click('#q-clear');
+  await page.waitForSelector('#results li.result:not(.skeleton)');
+  assert.equal(await page.inputValue('#q'), '');
+  assert.equal(await page.$('.state-empty'), null);
+});
+
+test('short terms are not highlighted inside a wallet address', async () => {
+  await page.goto(`${base}/#/?q=c2&type=wallet`);
+  await page.waitForSelector('#results li.result:not(.skeleton)');
+  assert.equal(await page.$$eval('#results .entity mark', (m) => m.length), 0);
+  const noteMarks = await page.$$eval('#results .notes mark', (m) => m.map((x) => x.textContent));
+  assert.ok(noteMarks.length > 0 && noteMarks.every((t) => t.toLowerCase() === 'c2'));
+});
+
+test('detail view shows quality issues and related records with types', async () => {
+  await page.goto(`${base}/#/f/F-10748`);
+  await page.waitForSelector('#detail h2');
+  assert.ok(await page.$('#detail ul.quality li.issue:not(.warn)'), 'unsafe source is a red issue');
+  assert.ok((await page.$$('#detail ul.related li .type')).length > 0);
 });
